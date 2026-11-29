@@ -1,0 +1,16 @@
+*.a
+*.o
+*.obj
+*.lib
+*.exe
+*.pdb
+
+!tools/apultra/apultra.exe
+!tools/jwasm/JWasm.exe
+
+dist/
+build/
+test.*
+
+.vs/
+.vscode/

@@ -1,0 +1,3 @@
+[submodule "libraries/ufmod64"]
+	path = libraries/ufmod64
+	url = https://github.com/HTMonkeyG/ufmod64.git
