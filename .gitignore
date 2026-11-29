@@ -10,7 +10,9 @@
 
 dist/
 build/
+disabled/
 test.*
+test/
 
 .vs/
 .vscode/
