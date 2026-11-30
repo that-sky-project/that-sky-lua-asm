@@ -39,8 +39,6 @@ RT_RCDATA  EQU 10
 
 .data
 
-  szText      db "Hello from DllMain!", 0
-  szCaption   db "x64 DLL", 0
   szClassName db "SkyLuaAsmWindow"
 
   hHeap       dq 0
@@ -201,21 +199,15 @@ main proc
   mov rcx, rdi              ; lpXM
   mov rdx, rax              ; param = size
   mov r8d, 1                ; XM_MEMORY
-  call uFMOD_PlaySong
-  test rax, rax
-  jz label_Error
+  ;call uFMOD_PlaySong
+  ;test rax, rax
+  ;jz label_Error
 
   ; HeapFree(hHeap, 0, lpXM)
   mov rcx, [hHeap]          ; hHeap
   xor edx, edx              ; dwFlags
   mov r9, rdi               ; lpMem
   call HeapFree
-
-  xor ecx, ecx              ; hWnd = NULL
-  lea rdx, [szText]         ; lpText
-  lea r8,  [szCaption]      ; lpCaption
-  mov r9d, 40h              ; uType = MB_OK (0) | MB_ICONINFORMATION (40h)
-  call MessageBoxA
 
   ; ZeroMemory(&wc, 0x50)
   lea rdi, [rbp+wc]
