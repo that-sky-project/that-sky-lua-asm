@@ -24,6 +24,7 @@ extern ShowWindow:PROC
 extern GetMessageA:PROC
 extern DispatchMessageA:PROC
 extern TranslateMessage:PROC
+extern PostQuitMessage:PROC
 
 ; uFMOD
 includelib ufmod64_static.lib
@@ -35,39 +36,57 @@ extern aP_depack_asm_safe:PROC
 IDR_BGM    EQU 101
 RT_RCDATA  EQU 10
 
-WNDCLASSEXW struct
-  cbSize dd ?
-  ; Win 3.x
-  style dd ?
-  lpfnWndProc dq ?
-  cbClsExtra dd ?
-  cbWndExtra dd ?
-  hInstance dq ?
-  hIcon dq ?
-  hCursor dq ?
-  hbrBackground dq ?
-  lpszMenuName dq ?
-  lpszClassName dq ?
-  ; Win 4.0
-  hIconSm dq ?
-WNDCLASSEXW ends
-
 .data
 
-  szText     db "Hello from DllMain!", 0
-  szCaption  db "x64 DLL", 0
+  szText      db "Hello from DllMain!", 0
+  szCaption   db "x64 DLL", 0
   szClassName db "SkyLuaAsmWindow"
 
-  hHeap      dq 0
-  hInst      dq 0
-  hWnd       dq 0
+  hHeap       dq 0
+  hInst       dq 0
+  hWnd        dq 0
 
 .code
 
 align 16
 WndProc proc
+  ; 8B align, 32B home space.
+  fpd = 28h
 
+  push rbp
+  sub rsp, fpd
+  lea rbp, [rsp+fpd]
+
+  ; WM_DESTROY, early quit.
+  cmp edx, 0002h
+  je label_Quit
+  ; WM_GETMINMAXINFO, limit the window size.
+  cmp edx, 0024h
+  je label_GETMINMAXINFO
+
+  ; Not handled, pass to default window process.
+  add rsp, fpd
+  pop rbp
   jmp DefWindowProcA
+
+label_GETMINMAXINFO:
+  ; ((MINMAXINFO *)lParam)->ptMinTrackSize.x = 320
+  mov dword ptr [r9+18h], 320
+  ; ((MINMAXINFO *)lParam)->ptMinTrackSize.y = 240
+  mov dword ptr [r9+1Ch], 240
+  xor eax, eax
+  jmp label_Return
+
+label_Return:
+  add rsp, fpd
+  pop rbp
+  ret
+
+label_Quit:
+  xor ecx, ecx
+  add rsp, fpd
+  pop rbp
+  jmp PostQuitMessage
 
 WndProc endp
 
