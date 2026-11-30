@@ -217,14 +217,12 @@ main proc
   mov r9d, 40h              ; uType = MB_OK (0) | MB_ICONINFORMATION (40h)
   call MessageBoxA
 
-  ; ZeroMemory
-  vxorps xmm0, xmm0, xmm0
-  vmovaps xmmword ptr [rbp+wc+40h], xmm0
-  vmovaps xmmword ptr [rbp+wc+30h], xmm0
-  vmovaps xmmword ptr [rbp+wc+20h], xmm0
-  vmovaps xmmword ptr [rbp+wc+10h], xmm0
-  vmovaps xmmword ptr [rbp+wc], xmm0
-  vzeroupper
+  ; ZeroMemory(&wc, 0x50)
+  mov ecx, 0Ah
+  xor eax, eax
+label_Memset1:
+  mov qword ptr [rbp+wc+rcx*8-8], rax
+  loop label_Memset1
   ; wc.cbSize = sizeof(wc);
   mov dword ptr [rbp+wc], 50h
   ; wc.style = CS_HREDRAW | CS_VREDRAW;
