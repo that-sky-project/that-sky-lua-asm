@@ -61,21 +61,22 @@ WndProc proc
   sub rsp, fpd
   lea rbp, [rsp+fpd]
 
-  ; WM_DESTROY, early quit.
-  cmp edx, 0002h
-  je label_Quit
   ; WM_CREATE
   cmp edx, 0001h
   je label_CREATE
-  ; WM_GETMINMAXINFO, limit the window size.
+  ; WM_GETMINMAXINFO
   cmp edx, 0024h
   je label_GETMINMAXINFO
+  ; WM_DESTROY
+  cmp edx, 0002h
+  je label_DESTROY
 
   ; Not handled, pass to default window process.
   add rsp, fpd
   pop rbp
   jmp DefWindowProcA
 
+  ; Create contexts.
 label_CREATE:
   ; dpi = GetDpiForWindow(hWnd)
   call GetDpiForWindow
@@ -86,30 +87,33 @@ label_CREATE:
   movss dword ptr [fpScale], xmm0
 
   ; return 0
-  xor eax, eax
-  jmp label_Return
+  jmp label_Return0
 
+  ; Exit process.
+label_DESTROY:
+  ; PostQuitMessage(0)
+  xor ecx, ecx
+  call PostQuitMessage
+
+  ; return 0
+  jmp label_Return0
+
+  ; Limit the window size.
 label_GETMINMAXINFO:
   ; ((MINMAXINFO *)lParam)->ptMinTrackSize.x = 320
   mov dword ptr [r9+18h], 320
   ; ((MINMAXINFO *)lParam)->ptMinTrackSize.y = 240
   mov dword ptr [r9+1Ch], 240
 
-label_ZeroScale:
   ; return 0
-  xor eax, eax
-  jmp label_Return
+  jmp label_Return0
 
+label_Return0:
+  xor eax, eax
 label_Return:
   add rsp, fpd
   pop rbp
   ret
-
-label_Quit:
-  xor ecx, ecx
-  add rsp, fpd
-  pop rbp
-  jmp PostQuitMessage
 
 WndProc endp
 
