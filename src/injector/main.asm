@@ -90,19 +90,10 @@ label_CREATE:
   jmp label_Return
 
 label_GETMINMAXINFO:
-  ; ((MINMAXINFO *)lParam)->ptMinTrackSize.x = 320 / fpScale
-  ; ((MINMAXINFO *)lParam)->ptMinTrackSize.y = 240 / fpScale
-  ; cmp dword ptr [fpScale], 0
-  ; jz label_ZeroScale
-
-  ; mov rax, 4370000043A00000h
-  ; movq xmm0, rax
-  ; movd xmm1, dword ptr [fpScale]
-  ; shufps xmm1, xmm1, 0
-  ; divps xmm0, xmm1
-  ; cvttps2dq xmm0, xmm0
-  ; movq rax, xmm0
-  ; mov qword ptr [r9+18h], rax
+  ; ((MINMAXINFO *)lParam)->ptMinTrackSize.x = 320
+  mov dword ptr [r9+18h], 320
+  ; ((MINMAXINFO *)lParam)->ptMinTrackSize.y = 240
+  mov dword ptr [r9+1Ch], 240
 
 label_ZeroScale:
   ; return 0
