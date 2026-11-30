@@ -11,11 +11,19 @@ extern FindResourceA:PROC
 extern SizeofResource:PROC
 extern LoadResource:PROC
 extern LockResource:PROC
+extern GetModuleHandleA:PROC
 
 ; user32
 includelib user32.lib
 extern MessageBoxA:PROC
 extern SetProcessDPIAware:PROC
+extern RegisterClassExA:PROC
+extern CreateWindowExA:PROC
+extern DefWindowProcA:PROC
+extern ShowWindow:PROC
+extern GetMessageA:PROC
+extern DispatchMessageA:PROC
+extern TranslateMessage:PROC
 
 ; uFMOD
 includelib ufmod64_static.lib
@@ -27,25 +35,65 @@ extern aP_depack_asm_safe:PROC
 IDR_BGM    EQU 101
 RT_RCDATA  EQU 10
 
+WNDCLASSEXW struct
+  cbSize dd ?
+  ; Win 3.x
+  style dd ?
+  lpfnWndProc dq ?
+  cbClsExtra dd ?
+  cbWndExtra dd ?
+  hInstance dq ?
+  hIcon dq ?
+  hCursor dq ?
+  hbrBackground dq ?
+  lpszMenuName dq ?
+  lpszClassName dq ?
+  ; Win 4.0
+  hIconSm dq ?
+WNDCLASSEXW ends
+
 .data
 
   szText     db "Hello from DllMain!", 0
   szCaption  db "x64 DLL", 0
+  szClassName db "SkyLuaAsmWindow"
 
   hHeap      dq 0
+  hInst      dq 0
+  hWnd       dq 0
 
 .code
 
-main proc
-  fpd = 28h
+align 16
+WndProc proc
 
+  jmp DefWindowProcA
+
+WndProc endp
+
+align 16
+main proc
+  ; 32B home space, 80B WNDCLASSEXW, 96B for params of CreateWindowExA
+  fpd = 70h
+
+  ; local variables
+  wc = -50h
+  msg = -30h
+
+  push rbp
   push r13
   push r12
   push rsi
   push rdi
   sub rsp, fpd
+  lea rbp, [rsp+fpd]
 
   call SetProcessDPIAware
+
+  ; hInst = GetModuleHandleA(NULL)
+  xor ecx, ecx
+  call GetModuleHandleA
+  mov qword ptr [hInst], rax
 
   ; hHeap = HeapCreate(0, 0, 0)
   xor ecx, ecx
@@ -123,6 +171,90 @@ main proc
   mov r9d, 40h              ; uType = MB_OK (0) | MB_ICONINFORMATION (40h)
   call MessageBoxA
 
+  ; ZeroMemory
+  vxorps xmm0, xmm0, xmm0
+  vmovaps xmmword ptr [rbp+wc+40h], xmm0
+  vmovaps xmmword ptr [rbp+wc+30h], xmm0
+  vmovaps xmmword ptr [rbp+wc+20h], xmm0
+  vmovaps xmmword ptr [rbp+wc+10h], xmm0
+  vmovaps xmmword ptr [rbp+wc], xmm0
+  vzeroupper
+  ; wc.cbSize = sizeof(wc);
+  mov dword ptr [rbp+wc], 50h
+  ; wc.style = CS_HREDRAW | CS_VREDRAW;
+  mov dword ptr [rbp+wc+4h], 3h
+  ; wc.lpfnWndProc = WndProc;
+  lea rdx, [WndProc]
+  mov qword ptr [rbp+wc+8h], rdx
+  ; wc.hInstance = hInst
+  mov rax, qword ptr [hInst]
+  mov qword ptr [rbp+wc+18h], rax
+  ; wc.lpszClassName = "SkyLuaAsmWindow"
+  lea rdx, [szClassName]
+  mov qword ptr [rbp+wc+40h], rdx
+  ; RegisterClassExA(&wc)
+  lea rcx, [rbp+wc]
+  call RegisterClassExA
+
+  ; CreateWindowExA(
+  ;   0,
+  ;   "SkyLuaAsmWindow",
+  ;   "SkyLuaAsmWindow",
+  ;   WS_OVERLAPPEDWINDOW,
+  ;   CW_USEDEFAULT, CW_USEDEFAULT,
+  ;   480, 260,
+  ;   NULL,
+  ;   NULL,
+  ;   hInst,
+  ;   NULL
+  ; )
+  xor ecx, ecx                 ; dwExStyle
+  mov qword ptr [rsp+58h], rcx ; lpParam
+  mov rax, qword ptr [hInst]
+  mov qword ptr [rsp+50h], rcx ; hInstance
+  mov qword ptr [rsp+48h], rcx ; hMenu
+  mov qword ptr [rsp+40h], rcx ; hWndParent
+  mov eax, 320
+  mov dword ptr [rsp+38h], eax ; nHeight
+  mov eax, 480
+  mov dword ptr [rsp+30h], eax ; nWidth
+  mov dword ptr [rsp+28h], eax ; Y
+  mov eax, 80000000h
+  mov dword ptr [rsp+20h], eax ; X
+  mov r9d, 00CF0000h           ; dwStyle
+  lea rdx, [szClassName]       ; lpWindowName
+  mov r8, rdx                  ; lpClassName
+  call CreateWindowExA
+  mov qword ptr [hWnd], rax
+
+  mov rcx, rax
+  mov edx, 1
+  call ShowWindow
+
+label_MessageLoop:
+  lea rsi, [rbp+msg]
+  mov rcx, rsi
+  xor edx, edx
+  mov r8d, edx
+  mov r9d, edx
+  call GetMessageA
+  test eax, eax
+  jz label_Exit
+
+  mov rcx, rsi
+  call TranslateMessage
+  mov rcx, rsi
+  call DispatchMessageA
+
+  jmp label_MessageLoop
+
+label_Exit:
+  ; uFMOD_PlaySong(NULL, NULL, 0)
+  xor ecx, ecx
+  mov rdx, rcx
+  mov r8d, ecx
+  call uFMOD_PlaySong
+
   ; return 0
   xor eax, eax
 
@@ -132,6 +264,7 @@ label_Return:
   pop rsi
   pop r12
   pop r13
+  pop rbp
   ret
 
 label_Error:
