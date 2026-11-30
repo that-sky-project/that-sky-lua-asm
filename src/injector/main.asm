@@ -25,6 +25,7 @@ extern GetMessageA:PROC
 extern DispatchMessageA:PROC
 extern TranslateMessage:PROC
 extern PostQuitMessage:PROC
+extern GetDpiForWindow:PROC
 
 ; uFMOD
 includelib ufmod64_static.lib
@@ -45,6 +46,9 @@ RT_RCDATA  EQU 10
   hHeap       dq 0
   hInst       dq 0
   hWnd        dq 0
+  fpScale     dd 0.0
+
+  FLOAT_96_0  dd 96.0
 
 .code
 
@@ -60,6 +64,9 @@ WndProc proc
   ; WM_DESTROY, early quit.
   cmp edx, 0002h
   je label_Quit
+  ; WM_CREATE
+  cmp edx, 0001h
+  je label_CREATE
   ; WM_GETMINMAXINFO, limit the window size.
   cmp edx, 0024h
   je label_GETMINMAXINFO
@@ -69,11 +76,36 @@ WndProc proc
   pop rbp
   jmp DefWindowProcA
 
+label_CREATE:
+  ; dpi = GetDpiForWindow(hWnd)
+  call GetDpiForWindow
+  cvtsi2ss xmm0, eax
+  ; fpScale = dpi / 96.0
+  movss xmm1, dword ptr [FLOAT_96_0]
+  divss xmm0, xmm1
+  movss dword ptr [fpScale], xmm0
+
+  ; return 0
+  xor eax, eax
+  jmp label_Return
+
 label_GETMINMAXINFO:
-  ; ((MINMAXINFO *)lParam)->ptMinTrackSize.x = 320
-  mov dword ptr [r9+18h], 320
-  ; ((MINMAXINFO *)lParam)->ptMinTrackSize.y = 240
-  mov dword ptr [r9+1Ch], 240
+  ; ((MINMAXINFO *)lParam)->ptMinTrackSize.x = 320 / fpScale
+  ; ((MINMAXINFO *)lParam)->ptMinTrackSize.y = 240 / fpScale
+  ; cmp dword ptr [fpScale], 0
+  ; jz label_ZeroScale
+
+  ; mov rax, 4370000043A00000h
+  ; movq xmm0, rax
+  ; movd xmm1, dword ptr [fpScale]
+  ; shufps xmm1, xmm1, 0
+  ; divps xmm0, xmm1
+  ; cvttps2dq xmm0, xmm0
+  ; movq rax, xmm0
+  ; mov qword ptr [r9+18h], rax
+
+label_ZeroScale:
+  ; return 0
   xor eax, eax
   jmp label_Return
 
