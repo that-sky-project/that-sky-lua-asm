@@ -206,7 +206,7 @@ main proc
   ; HeapFree(hHeap, 0, lpXM)
   mov rcx, [hHeap]          ; hHeap
   xor edx, edx              ; dwFlags
-  mov r9, rdi               ; lpMem
+  mov r8, rdi               ; lpMem
   call HeapFree
 
   ; ZeroMemory(&wc, 0x50)
