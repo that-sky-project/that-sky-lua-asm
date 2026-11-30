@@ -218,11 +218,11 @@ main proc
   call MessageBoxA
 
   ; ZeroMemory(&wc, 0x50)
-  mov ecx, 0Ah
+  lea rdi, [rbp+wc]
   xor eax, eax
-label_Memset1:
-  mov qword ptr [rbp+wc+rcx*8-8], rax
-  loop label_Memset1
+  xor ecx, ecx
+  mov cl, 0Ah
+  rep stosq
   ; wc.cbSize = sizeof(wc);
   mov dword ptr [rbp+wc], 50h
   ; wc.style = CS_HREDRAW | CS_VREDRAW;
