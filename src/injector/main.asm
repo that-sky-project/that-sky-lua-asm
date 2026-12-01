@@ -227,18 +227,6 @@ DoInject proc
   jz label_Error
   mov rsi, rax ; rsi := hProcess
 
-  ; addr = VirtualAllocEx(hProcess, NULL, 0x1000, MEM_COMMIT, PAGE_EXECUTE_READWRITE)
-  mov eax, 40h ; PAGE_EXECUTE_READWRITE
-  mov dword ptr [rsp+20h], eax
-  mov r9d, 00001000h ; MEM_COMMIT
-  mov r8, 1000h
-  xor edx, edx
-  mov rcx, rsi
-  call VirtualAllocEx
-  test rax, rax
-  jz label_Error
-  mov rdi, rax ; rdi := addr
-
   ; size = DecompressRes(&buf, IDR_BGM)
   lea rcx, [rbp+buf]
   mov edx, IDR_SHELLCODE
@@ -246,6 +234,18 @@ DoInject proc
   movsxd r12, eax ; r12 := size
   inc eax ; <=> cmp eax, -1
   jz label_Error
+
+  ; addr = VirtualAllocEx(hProcess, NULL, 0x1000, MEM_COMMIT, PAGE_EXECUTE_READWRITE)
+  mov eax, 40h ; PAGE_EXECUTE_READWRITE
+  mov dword ptr [rsp+20h], eax
+  mov r9d, 00001000h ; MEM_COMMIT
+  mov r8, r12
+  xor edx, edx
+  mov rcx, rsi
+  call VirtualAllocEx
+  test rax, rax
+  jz label_Error
+  mov rdi, rax ; rdi := addr
 
   ; WriteProcessMemory(hProcess, addr, buf, size, &written)
   mov rcx, rsi
