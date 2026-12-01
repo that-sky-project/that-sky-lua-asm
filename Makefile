@@ -26,7 +26,7 @@ setup:
 	-@mkdir $(INJECTOR_OBJ)
 	-@mkdir $(SHELLCODE_OBJ)
 
-injector: libraries\ufmod64\ufmod64_static.lib $(INJECTOR_OBJ)\resources.res $(INJECTOR_OBJ)\main.obj $(INJECTOR_OBJ)\depacks.obj
+injector: libraries\ufmod64\ufmod64_static.lib $(INJECTOR_OBJ)\resources.res $(INJECTOR_OBJ)\main.obj $(INJECTOR_OBJ)\depacks.obj $(INJECTOR_OBJ)\utils.obj
 	link $(LFLAGS) /OUT:$(TARGET_BIN) $^ $(LNK_LIBS)
 
 libraries\ufmod64\ufmod64_static.lib:
@@ -48,6 +48,9 @@ $(INJECTOR_OBJ)\main.obj: src\injector\main.asm
 	ml64 $(CFLAGS) /Fo $@ $<
 
 $(INJECTOR_OBJ)\depacks.obj: src\injector\depacks.asm
+	ml64 $(CFLAGS) /Fo $@ $<
+
+$(INJECTOR_OBJ)\utils.obj: src\injector\utils.asm
 	ml64 $(CFLAGS) /Fo $@ $<
 
 endif

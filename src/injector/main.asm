@@ -7,14 +7,7 @@ extern VirtualAllocEx:PROC
 extern OpenProcess:PROC
 extern WriteProcessMemory:PROC
 extern WriteProcessMemory:PROC
-extern HeapCreate:PROC
-extern HeapAlloc:PROC
-extern HeapFree:PROC
 extern CreateRemoteThread:PROC
-extern FindResourceA:PROC
-extern SizeofResource:PROC
-extern LoadResource:PROC
-extern LockResource:PROC
 extern GetModuleHandleA:PROC
 
 ; user32
@@ -37,19 +30,19 @@ extern SendMessageA:PROC
 includelib ufmod64_static.lib
 extern uFMOD_PlaySong:PROC
 
-; aPLib
-extern aP_depack_asm_safe:PROC
+; utils.asm
+extern SleMemAllocate:PROC
+extern SleMemFree:PROC
+extern SleDecompressRes:PROC
 
 IDR_BGM       equ 101
 IDR_SHELLCODE equ 102
 IDI_ICON      equ 103
-RT_RCDATA     equ 10
 
 .data
 
   szClassName db "SkyLuaAsmWindow"
 
-  hHeap       dq 0
   hInst       dq 0
   hWnd        dq 0
   fpScale     dd 0.0
@@ -57,149 +50,6 @@ RT_RCDATA     equ 10
   FLOAT_96_0  dd 96.0
 
 .code
-
-align 16
-; void *Allocate(size_t)
-Allocate proc
-
-  ; 32B home space.
-  fpd = 20h
-
-  push rsi
-  sub rsp, fpd
-
-  mov rsi, rcx
-
-  cmp qword ptr [hHeap], 0
-  jnz label_Alloc
-
-  ; hHeap = HeapCreate(0, 0, 0)
-  xor ecx, ecx
-  mov rdx, rcx
-  mov r8, rcx
-  call HeapCreate
-  test rax, rax
-  jz label_Return
-  mov [hHeap], rax
-
-label_Alloc:
-  ; return HeapAlloc(hHeap, 0, size)
-  mov rcx, [hHeap]
-  xor edx, edx
-  mov r8, rsi
-  call HeapAlloc
-
-label_Return:
-  add rsp, fpd
-  pop rsi
-  ret
-
-Allocate endp
-
-align 16
-; void Free(void *)
-Free proc
-
-  ; 8B alignment, 32B home space.
-  fpd = 28h
-
-  push rsi
-  sub rsp, fpd
-
-  mov rsi, rcx
-
-  cmp qword ptr [hHeap], 0
-  jz label_Return
-  test rsi, rsi
-  jz label_Return
-
-  ; HeapFree(hHeap, 0, block)
-  mov rcx, [hHeap]          ; hHeap
-  xor edx, edx              ; dwFlags
-  mov r8, rsi               ; block
-  call HeapFree
-
-label_Return:
-  add rsp, fpd
-  pop rsi
-  ret
-
-Free endp
-
-align 16
-; int DecompressRes(void **lpResult, const char *szName)
-DecompressRes proc
-
-  ; 32B home space.
-  fpd = 20h
-
-  push rsi
-  push rdi
-  push r13
-  sub rsp, fpd
-
-  mov rsi, rcx      ; rsi = lpResult
-
-  ; hRes = FindResourceA(NULL, szName, RT_RCDATA)
-  xor ecx, ecx
-  mov r8d, RT_RCDATA
-  call FindResourceA
-  test rax, rax
-  jz label_Error
-  mov rdi, rax      ; rdi = hRes
-
-  ; hResData = LoadResource(hRes)
-  xor ecx, ecx
-  mov rdx, rax
-  call LoadResource
-  ; LockResource(NULL) == NULL, don't need to check return value of LoadResource().
-
-  ; lpData = LockResource(NULL, hResData)
-  mov rcx, rax
-  call LockResource
-  test rax, rax
-  jz label_Error
-  mov r13, rax      ; r13 = lpData
-
-  ; dwResSize = SizeofResource(NULL, hRes)
-  xor ecx, ecx
-  mov rdx, rdi
-  call SizeofResource
-  mov edi, eax      ; edi = dwResSize
-
-  ; result = Allocate(0x40000)
-  mov ecx, 40000h
-  call Allocate
-  test rax, rax
-  jz label_Error
-
-  ; aP_depack_asm_safe(lpData, dwResSize, result, 0x40000)
-  mov rcx, r13
-  mov r13, rax      ; r13 = result
-  mov edx, edi
-  mov r8, rax
-  mov r9d, 40000h
-  call aP_depack_asm_safe
-  cmp eax, -1
-  jz label_Return
-  ; Possible memory leakage here.
-
-  mov qword ptr [rsi], r13
-
-label_Return:
-  add rsp, fpd
-  pop r13
-  pop rdi
-  pop rsi
-  ret
-
-label_Error:
-  ; return -1
-  xor eax, eax
-  dec eax
-  jmp label_Return
-
-DecompressRes endp
 
 align 16
 ; BOOL DoInject(DWORD dwProcessId)
@@ -227,10 +77,10 @@ DoInject proc
   jz label_Error
   mov rsi, rax ; rsi := hProcess
 
-  ; size = DecompressRes(&buf, IDR_BGM)
+  ; size = SleDecompressRes(&buf, IDR_BGM)
   lea rcx, [rbp+buf]
   mov edx, IDR_SHELLCODE
-  call DecompressRes
+  call SleDecompressRes
   movsxd r12, eax ; r12 := size
   inc eax ; <=> cmp eax, -1
   jz label_Error
@@ -262,7 +112,7 @@ DoInject proc
   jne label_Error
 
   mov rcx, qword ptr [rbp+buf]
-  call Free
+  call SleMemFree
 
   ; hThread = CreateRemoteThread(hProcess, NULL, 0, addr, NULL, 0, NULL)
   mov rcx, rsi
@@ -386,10 +236,10 @@ main proc
 
 IFDEF PLAY_BGM
 
-  ; DecompressRes(&lpXM, IDR_BGM)
+  ; SleDecompressRes(&lpXM, IDR_BGM)
   lea rcx, [rbp+lpXM]
   mov edx, IDR_BGM
-  call DecompressRes
+  call SleDecompressRes
   cmp eax, -1
   jz label_Error
 
@@ -401,9 +251,9 @@ IFDEF PLAY_BGM
   test rax, rax
   jz label_Error
 
-  ; Free(lpXM)
+  ; SleMemFree(lpXM)
   mov rcx, rdi          ; hHeap
-  call Free
+  call SleMemFree
 
 ENDIF
 
@@ -476,6 +326,9 @@ ENDIF
   xor r8d, r8d
   mov r9, rax
   call SendMessageA
+
+  mov ecx, 17872
+  call DoInject
 
 label_MessageLoop:
   lea rsi, [rbp+msg]
