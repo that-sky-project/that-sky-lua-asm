@@ -172,14 +172,11 @@ DecompressRes proc
   mov r8, rax
   mov r9d, 40000h
   call aP_depack_asm_safe
-  ; cmp eax, -1
-  inc eax
-  jz label_Error
+  cmp eax, -1
+  jz label_Return
   ; Possible memory leakage here.
 
   mov qword ptr [rsi], r13
-  xor eax, eax
-  inc eax
 
 label_Return:
   add rsp, fpd
@@ -189,7 +186,9 @@ label_Return:
   ret
 
 label_Error:
+  ; return -1
   xor eax, eax
+  dec eax
   jmp label_Return
 
 DecompressRes endp
@@ -265,6 +264,7 @@ main proc
   fpd = 70h
 
   ; local variables
+  lpXM = -8h
   wc = -50h
   msg = -30h
 
@@ -283,58 +283,20 @@ main proc
   call GetModuleHandleA
   mov qword ptr [hInst], rax
 
-  ; hResData = FindResourceW(NULL, IDR_BGM, RT_RCDATA)
-  xor ecx, ecx
+  ; DecompressRes(&lpXM, IDR_BGM)
+  lea rcx, [rbp+lpXM]
   mov rdx, IDR_BGM
-  mov r8, RT_RCDATA
-  call FindResourceA
-  test rax, rax
-  jz label_Error
-  mov rsi, rax
-
-  ; hResData = LoadResource(NULL, hRes)
-  xor ecx, ecx
-  mov rdx, rax
-  call LoadResource
-  test rax, rax
-  jz label_Error
-
-  ; lpData = LockResource(NULL, hResData)
-  mov rcx, rax
-  call LockResource
-  test rax, rax
-  jz label_Error
-  mov rdi, rax
-
-  ; dwResSize = SizeofResource(NULL, hRes)
-  xor ecx, ecx
-  mov rdx, rsi
-  call SizeofResource
-  mov esi, eax
-
-  ; lpXM = Allocate(0x40000)
-  mov rcx, 40000h
-  call Allocate
-  test rax, rax
-  jz label_Error
-
-  ; aP_depack_asm_safe(lpData, dwResSize, lpXM, 0x40000)
-  mov rcx, rdi
-  mov rdi, rax
-  mov edx, esi
-  mov r8, rax
-  mov r9d, 40000h
-  call aP_depack_asm_safe
-  test rax, rax
+  call DecompressRes
+  cmp eax, -1
   jz label_Error
 
   ; uFMOD_PlaySong(lpXM, size, XM_MEMORY)
-  mov rcx, rdi              ; lpXM
-  mov rdx, rax              ; param = size
-  mov r8d, 1                ; XM_MEMORY
-  ;call uFMOD_PlaySong
-  ;test rax, rax
-  ;jz label_Error
+  mov rcx, qword ptr [rbp+lpXM]
+  mov rdx, rax
+  mov r8d, 1
+  call uFMOD_PlaySong
+  test rax, rax
+  jz label_Error
 
   ; Free(lpXM)
   mov rcx, rdi          ; hHeap
