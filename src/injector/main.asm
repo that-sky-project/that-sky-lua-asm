@@ -51,13 +51,155 @@ RT_RCDATA  EQU 10
 .code
 
 align 16
+; void *Allocate(size_t)
+Allocate proc
+
+  ; 32B home space.
+  fpd = 20h
+
+  push rsi
+  sub rsp, fpd
+
+  mov rsi, rcx
+
+  cmp qword ptr [hHeap], 0
+  jnz label_Alloc
+
+  ; hHeap = HeapCreate(0, 0, 0)
+  xor ecx, ecx
+  mov rdx, rcx
+  mov r8, rcx
+  call HeapCreate
+  test rax, rax
+  jz label_Return
+  mov [hHeap], rax
+
+label_Alloc:
+  ; return HeapAlloc(hHeap, 0, size)
+  mov rcx, [hHeap]
+  xor edx, edx
+  mov r8, rsi
+  call HeapAlloc
+
+label_Return:
+  add rsp, fpd
+  pop rsi
+  ret
+
+Allocate endp
+
+align 16
+; void Free(void *)
+Free proc
+
+  ; 8B alignment, 32B home space.
+  fpd = 28h
+
+  push rsi
+  sub rsp, fpd
+
+  mov rsi, rcx
+
+  cmp qword ptr [hHeap], 0
+  jz label_Return
+  test rsi, rsi
+  jz label_Return
+
+  ; HeapFree(hHeap, 0, block)
+  mov rcx, [hHeap]          ; hHeap
+  xor edx, edx              ; dwFlags
+  mov r8, rsi               ; block
+  call HeapFree
+
+label_Return:
+  add rsp, fpd
+  pop rsi
+  ret
+
+Free endp
+
+align 16
+; int DecompressRes(void **lpResult, const char *szName)
+DecompressRes proc
+
+  ; 32B home space.
+  fpd = 20h
+
+  push rsi
+  push rdi
+  push r13
+  sub rsp, fpd
+
+  mov rsi, rcx      ; rsi = lpResult
+
+  ; hRes = FindResourceA(NULL, szName, RT_RCDATA)
+  xor ecx, ecx
+  mov r8, RT_RCDATA
+  call FindResourceA
+  test rax, rax
+  jz label_Error
+  mov rdi, rax      ; rdi = hRes
+
+  ; hResData = LoadResource(hRes)
+  xor ecx, ecx
+  mov rdx, rax
+  call LoadResource
+  test rax, rax
+  jz label_Error
+
+  ; lpData = LockResource(NULL, hResData)
+  mov rcx, rax
+  call LockResource
+  test rax, rax
+  jz label_Error
+  mov r13, rax      ; r13 = lpData
+
+  ; dwResSize = SizeofResource(NULL, hRes)
+  xor ecx, ecx
+  mov rdx, rdi
+  call SizeofResource
+  mov edi, eax      ; edi = dwResSize
+
+  ; result = Allocate(0x40000)
+  mov rcx, 40000h
+  call Allocate
+  test rax, rax
+  jz label_Error
+
+  ; aP_depack_asm_safe(lpData, dwResSize, result, 0x40000)
+  mov rcx, r13
+  mov r13, rax      ; r13 = result
+  mov edx, edi
+  mov r8, rax
+  mov r9d, 40000h
+  call aP_depack_asm_safe
+  cmp eax, -1
+  jz label_Error
+
+  mov qword ptr [rsi], r13
+  mov eax, 1
+
+label_Return:
+  add rsp, fpd
+  pop r13
+  pop rdi
+  pop rsi
+  ret
+
+label_Error:
+  xor eax, eax
+  jmp label_Return
+
+DecompressRes endp
+
+align 16
 WndProc proc
   ; 8B align, 32B home space.
   fpd = 28h
 
   push rbp
+  mov rbp, rsp
   sub rsp, fpd
-  lea rbp, [rsp+fpd]
 
   ; WM_CREATE
   cmp edx, 0001h
@@ -109,7 +251,7 @@ label_GETMINMAXINFO:
 label_Return0:
   xor eax, eax
 label_Return:
-  add rsp, fpd
+  mov rsp, rbp
   pop rbp
   ret
 
@@ -129,8 +271,8 @@ main proc
   push r12
   push rsi
   push rdi
+  mov rbp, rsp
   sub rsp, fpd
-  lea rbp, [rsp+fpd]
 
   call SetProcessDPIAware
 
@@ -138,15 +280,6 @@ main proc
   xor ecx, ecx
   call GetModuleHandleA
   mov qword ptr [hInst], rax
-
-  ; hHeap = HeapCreate(0, 0, 0)
-  xor ecx, ecx
-  mov rdx, rcx
-  mov r8, rcx
-  call HeapCreate
-  test rax, rax
-  jz label_Error
-  mov [hHeap], rax
 
   ; hResData = FindResourceW(NULL, IDR_BGM, RT_RCDATA)
   xor ecx, ecx
@@ -177,11 +310,9 @@ main proc
   call SizeofResource
   mov esi, eax
 
-  ; lpXM = HeapAlloc(hHeap, 0, 0x40000)
-  mov rcx, [hHeap]
-  xor edx, edx
-  mov r8, 40000h
-  call HeapAlloc
+  ; lpXM = Allocate(0x40000)
+  mov rcx, 40000h
+  call Allocate
   test rax, rax
   jz label_Error
 
@@ -203,11 +334,9 @@ main proc
   ;test rax, rax
   ;jz label_Error
 
-  ; HeapFree(hHeap, 0, lpXM)
-  mov rcx, [hHeap]          ; hHeap
-  xor edx, edx              ; dwFlags
-  mov r8, rdi               ; lpMem
-  call HeapFree
+  ; Free(lpXM)
+  mov rcx, rdi          ; hHeap
+  call Free
 
   ; ZeroMemory(&wc, 0x50)
   lea rdi, [rbp+wc]
@@ -295,7 +424,7 @@ label_Exit:
   xor eax, eax
 
 label_Return:
-  add rsp, fpd
+  mov rsp, rbp
   pop rdi
   pop rsi
   pop r12
