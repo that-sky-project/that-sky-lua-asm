@@ -134,7 +134,7 @@ DecompressRes proc
 
   ; hRes = FindResourceA(NULL, szName, RT_RCDATA)
   xor ecx, ecx
-  mov r8, RT_RCDATA
+  mov r8d, RT_RCDATA
   call FindResourceA
   test rax, rax
   jz label_Error
@@ -144,8 +144,7 @@ DecompressRes proc
   xor ecx, ecx
   mov rdx, rax
   call LoadResource
-  test rax, rax
-  jz label_Error
+  ; LockResource(NULL) == NULL, don't need to check return value of LoadResource().
 
   ; lpData = LockResource(NULL, hResData)
   mov rcx, rax
@@ -161,7 +160,7 @@ DecompressRes proc
   mov edi, eax      ; edi = dwResSize
 
   ; result = Allocate(0x40000)
-  mov rcx, 40000h
+  mov ecx, 40000h
   call Allocate
   test rax, rax
   jz label_Error
@@ -173,11 +172,14 @@ DecompressRes proc
   mov r8, rax
   mov r9d, 40000h
   call aP_depack_asm_safe
-  cmp eax, -1
+  ; cmp eax, -1
+  inc eax
   jz label_Error
+  ; Possible memory leakage here.
 
   mov qword ptr [rsi], r13
-  mov eax, 1
+  xor eax, eax
+  inc eax
 
 label_Return:
   add rsp, fpd
