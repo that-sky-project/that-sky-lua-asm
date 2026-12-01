@@ -1,2 +1,3 @@
 101 RCDATA "dist\obj\injector\FindersX.nbs.xm.bin"
-id ICON "src\injector\icon.ico"
+102 RCDATA "dist\obj\shellcode\shellcode.bin"
+103 ICON   "src\injector\icon.ico"

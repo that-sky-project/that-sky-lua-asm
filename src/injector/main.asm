@@ -26,6 +26,8 @@ extern DispatchMessageA:PROC
 extern TranslateMessage:PROC
 extern PostQuitMessage:PROC
 extern GetDpiForWindow:PROC
+extern LoadIconA:PROC
+extern SendMessageA:PROC
 
 ; uFMOD
 includelib ufmod64_static.lib
@@ -34,8 +36,9 @@ extern uFMOD_PlaySong:PROC
 ; aPLib
 extern aP_depack_asm_safe:PROC
 
-IDR_BGM    EQU 101
-RT_RCDATA  EQU 10
+IDR_BGM    equ 101
+IDI_ICON   equ 103
+RT_RCDATA  equ 10
 
 .data
 
@@ -285,7 +288,7 @@ main proc
 
   ; DecompressRes(&lpXM, IDR_BGM)
   lea rcx, [rbp+lpXM]
-  mov rdx, IDR_BGM
+  mov edx, IDR_BGM
   call DecompressRes
   cmp eax, -1
   jz label_Error
@@ -347,8 +350,8 @@ main proc
   mov dword ptr [rsp+38h], eax ; nHeight
   mov eax, 480
   mov dword ptr [rsp+30h], eax ; nWidth
-  mov dword ptr [rsp+28h], eax ; Y
   mov eax, 80000000h
+  mov dword ptr [rsp+28h], eax ; Y
   mov dword ptr [rsp+20h], eax ; X
   mov r9d, 00CF0000h           ; dwStyle
   lea rdx, [szClassName]       ; lpWindowName
@@ -359,6 +362,18 @@ main proc
   mov rcx, rax
   mov edx, 1
   call ShowWindow
+
+  ; hIcon = LoadIconA(hInst, IDI_ICON)
+  mov rcx, qword ptr [hInst]
+  mov edx, IDI_ICON
+  call LoadIconA
+
+  ; SendMessageA(hWnd, WM_SETICON, ICON_SMALL, hIcon)
+  mov rcx, qword ptr [hWnd]
+  mov edx, 0080h
+  xor r8d, r8d
+  mov r9, rax
+  call SendMessageA
 
 label_MessageLoop:
   lea rsi, [rbp+msg]

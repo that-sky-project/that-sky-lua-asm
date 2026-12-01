@@ -1,9 +1,14 @@
 ifndef VCINITIALIZED
 
+.PHONY: clean
+
 all:
 	@call "build.bat"
 
 else
+
+APULTRA = tools\apultra\apultra.exe
+JWASM = tools\jwasm\JWasm.exe
 
 INJECTOR_OBJ = dist\obj\injector
 SHELLCODE_OBJ = dist\obj\shellcode
@@ -27,20 +32,23 @@ injector: libraries\ufmod64\ufmod64_static.lib $(INJECTOR_OBJ)\resources.res $(I
 libraries\ufmod64\ufmod64_static.lib:
 	@call "libraries\ufmod64\build.bat"
 
-$(INJECTOR_OBJ)\resources.res: $(INJECTOR_OBJ)\FindersX.nbs.xm.bin $(SHELLCODE_OBJ)\shellcode.bin
-	rc /nologo /Fo $@ src\injector\resources.rc
+$(INJECTOR_OBJ)\resources.res: src\injector\resources.rc $(INJECTOR_OBJ)\FindersX.nbs.xm.bin $(SHELLCODE_OBJ)\shellcode.bin
+	rc /nologo /Fo $@ $<
 
-$(SHELLCODE_OBJ)\shellcode.bin: src\shellcode\wndproc.asm
-	tools\jwasm\JWasm.exe -Fo $@ -bin src\shellcode\wndproc.asm
+$(SHELLCODE_OBJ)\shellcode.bin: $(SHELLCODE_OBJ)\shellcode.obj
+	$(APULTRA) $< $@
 
-$(INJECTOR_OBJ)\FindersX.nbs.xm.bin:
-	tools\apultra\apultra.exe assets\FindersX.nbs.xm $@
+$(SHELLCODE_OBJ)\shellcode.obj: src\shellcode\wndproc.asm
+	$(JWASM) -Fo $@ -bin $<
+
+$(INJECTOR_OBJ)\FindersX.nbs.xm.bin: assets\FindersX.nbs.xm
+	$(APULTRA) $< $@
 
 $(INJECTOR_OBJ)\main.obj: src\injector\main.asm
-	ml64 $(CFLAGS) /Fo $@ src\injector\main.asm
+	ml64 $(CFLAGS) /Fo $@ $<
 
 $(INJECTOR_OBJ)\depacks.obj: src\injector\depacks.asm
-	ml64 $(CFLAGS) /Fo $@ src\injector\depacks.asm
+	ml64 $(CFLAGS) /Fo $@ $<
 
 endif
 
